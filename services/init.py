@@ -46,3 +46,13 @@ with db() as c:
         )
         for g in grants:
             c.execute(sql.SQL("grant " + g + " to {}").format(sql.Identifier(role)))
+    if os.getenv("REPLICA_PASSWORD"):
+        if not c.execute(
+            "select 1 from pg_roles where rolname='replicator'"
+        ).fetchone():
+            c.execute("create role replicator login replication")
+        c.execute(
+            sql.SQL("alter role replicator password {}").format(
+                sql.Literal(os.environ["REPLICA_PASSWORD"])
+            )
+        )

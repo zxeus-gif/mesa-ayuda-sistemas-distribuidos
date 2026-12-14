@@ -72,12 +72,15 @@ services:
     networks: [storage]
     volumes: [secondary:/var/lib/postgresql/data]
     environment:
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGPASSWORD: ${REPLICA_PASSWORD:?}
+      PGDATA: /var/lib/postgresql/data/standby
     entrypoint: ["/bin/bash","-ec"]
     command:
       - |
+        mkdir -p "$$PGDATA"
+        chmod 700 "$$PGDATA"
         if [ ! -s "$$PGDATA/PG_VERSION" ]; then
-          pg_basebackup -h db -U postgres -D "$$PGDATA" -R -X stream
+          pg_basebackup -h db -U replicator -D "$$PGDATA" -R -X stream
         fi
         chmod 700 "$$PGDATA"
         exec postgres -c hot_standby=on
