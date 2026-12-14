@@ -1,0 +1,90 @@
+"""Crear o actualizar el laboratorio local sin usar el contexto kubectl predeterminado."""
+
+from pathlib import Path
+import os, subprocess as sp, json
+
+os.chdir(Path(__file__).resolve().parents[1])
+
+
+def run(*cmd):
+    sp.run(cmd, check=True)
+
+
+def k(*args):
+    run("kubectl", "--context", "kind-mesa", "-n", "mesa", *args)
+
+
+def apply(name):
+    k("apply", "-f", "infra/k8s/" + name + ".yaml")
+
+
+def secret(name, data):
+    manifest = dict(
+        apiVersion="v1",
+        kind="Secret",
+        metadata=dict(name=name, namespace="mesa"),
+        type="Opaque",
+        stringData=data,
+    )
+    sp.run(
+        ["kubectl", "--context", "kind-mesa", "apply", "--server-side", "-f", "-"],
+        input=json.dumps(manifest).encode(),
+        check=True,
+    )
+
+
+def ready(name):
+    k("rollout", "status", "deploy/" + name, "--timeout=240s")
+
+
+env = dict(s.split("=", 1) for s in Path(".env").read_text().splitlines() if "=" in s)
+assert all(
+    env.get(line.split("=")[0])
+    for line in Path(".env.example").read_text().splitlines()
+)
+if "mesa" not in sp.check_output(["kind", "get", "clusters"], text=True).split():
+    run("kind", "create", "cluster", "--name", "mesa")
+for image, file in [
+    ("mesa-api:local", "Dockerfile"),
+    ("mesa-web:local", "infra/web.Dockerfile"),
+]:
+    run("docker", "build", "-t", image, "-f", file, ".")
+    run("kind", "load", "docker-image", image, "--name", "mesa")
+if not sp.check_output(
+    ["kubectl", "--context", "kind-mesa", "get", "ns", "mesa", "--ignore-not-found"]
+):
+    k("create", "namespace", "mesa")
+apply("network")
+env.pop("REPLICA_PASSWORD", None)
+secret("database", {"POSTGRES_PASSWORD": env["POSTGRES_PASSWORD"]})
+secret(
+    "migration",
+    {
+        **env,
+        "DATABASE_URL": "postgresql://postgres:"
+        + env["POSTGRES_PASSWORD"]
+        + "@db/postgres",
+    },
+)
+for s in ["auth", "tickets", "notifications"]:
+    secret(
+        s,
+        {
+            "DATABASE_URL": "postgresql://"
+            + s
+            + ":"
+            + env[s.upper() + "_PASSWORD"]
+            + "@db/postgres"
+        },
+    )
+apply("db")
+ready("db")
+k("delete", "job", "migrate", "--ignore-not-found")
+apply("migrate")
+k("wait", "--for=condition=complete", "job/migrate", "--timeout=180s")
+apply("apps")
+for name in ["auth", "tickets", "notifications", "web", "prometheus"]:
+    k("rollout", "restart", "deployment/" + name)
+    ready(name)
+apply("hpa")
+k("get", "pods,svc,pvc,hpa")
