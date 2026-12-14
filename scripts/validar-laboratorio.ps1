@@ -1,0 +1,169 @@
+# Laboratorio F3/F4/F5/F7 - Windows PowerShell 5.1+
+# Aislamiento: opera solamente el contexto kind-mesa y NO detiene Docker Compose.
+param(
+    [ValidateSet('Preflight','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
+    [string]$Accion = 'Preflight',
+    [switch]$ConfirmarPrueba
+)
+$ErrorActionPreference = 'Stop'
+Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$evidencia = Join-Path (Get-Location).Path 'docs\evidencias\lab-windows'
+New-Item -ItemType Directory -Force -Path $evidencia | Out-Null
+$sello = Get-Date -Format 'yyyyMMdd_HHmmss'
+
+function Exigir([string]$programa) {
+    if (-not (Get-Command $programa -ErrorAction SilentlyContinue)) {
+        throw "Falta $programa. Consulta docs/EJECUCION_F3_F5_F7_WINDOWS.md."
+    }
+}
+function K {
+    & kubectl --context kind-mesa -n mesa @args
+}
+function Guardar([string]$nombre, [scriptblock]$accion) {
+    $ruta = Join-Path $evidencia ($sello + '_' + $nombre + '.txt')
+    & $accion 2>&1 | Tee-Object -FilePath $ruta
+    if ($LASTEXITCODE -ne 0) { throw "Comando fallido: $nombre. Revisa $ruta" }
+    Write-Host "Evidencia: $ruta" -ForegroundColor Green
+}
+function PrepararCliente {
+    if (-not (Test-Path '.env')) { throw 'No existe .env local. No se crearan claves nuevas.' }
+    $linea = (Get-Content '.env' | Select-String '^DEMO_PASSWORD=' | Select-Object -First 1).Line
+    if (-not $linea) { throw 'No existe DEMO_PASSWORD en .env.' }
+    $env:DEMO_PASSWORD = ($linea -split '=', 2)[1]
+    $env:BASE = 'http://127.0.0.1:18081/api'
+    $env:REV = (git rev-parse HEAD)
+}
+
+if ($Accion -eq 'Preflight') {
+    foreach ($p in @('docker','git','py','kind','kubectl')) {
+        $x = Get-Command $p -ErrorAction SilentlyContinue
+        if ($x) { Write-Host ("DISPONIBLE: " + $p) } else { Write-Warning ("FALTA: " + $p) }
+    }
+    Exigir docker
+    Guardar 'docker' { docker compose ps -a }
+    Guardar 'docker-recursos' { docker info --format 'CPU={{.NCPU}} MEMORIA_BYTES={{.MemTotal}}' }
+    Guardar 'api-compose' { curl.exe -i http://127.0.0.1:18080/api/auth/health }
+    if (Get-Command kind -ErrorAction SilentlyContinue) { kind get clusters }
+    if (Get-Command kubectl -ErrorAction SilentlyContinue) { kubectl version --client }
+    Write-Host 'Preflight terminado. No se modifico el despliegue Compose ni Cloudflare.'
+    exit
+}
+Exigir kubectl
+Exigir kind
+
+if ($Accion -eq 'Desplegar') {
+    Exigir py
+    if (-not (Test-Path '.env')) { throw 'Falta .env. No se regeneraran las contrasenas.' }
+    # infra/kind.py crea su propia base/PVC: no usa los volumenes de Compose.
+    py -3.12 infra/kind.py
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo infra/kind.py; revisar Pods y eventos antes de continuar.' }
+    # Solo laboratorio Kind: Metrics Server usa certificados kubelet autofirmados.
+    kubectl --context kind-mesa apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo instalacion de Metrics Server.' }
+    $ms = kubectl --context kind-mesa -n kube-system get deployment metrics-server -o json | ConvertFrom-Json
+    if (@($ms.spec.template.spec.containers[0].args) -notcontains '--kubelet-insecure-tls') {
+        kubectl --context kind-mesa -n kube-system patch deployment metrics-server --type=json -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo ajustar TLS del Metrics Server local.' }
+    }
+    kubectl --context kind-mesa -n kube-system rollout status deployment/metrics-server --timeout=240s
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Metrics Server aun no esta listo. Revisar sus logs.' }
+    Guardar 'despliegue' { K get pods,deploy,svc,pvc,hpa -o wide }
+    exit
+}
+
+if ($Accion -eq 'Estado') {
+    Guardar 'recursos' { K get pods,deploy,svc,pvc,hpa -o wide }
+    Guardar 'hpa' { K describe hpa tickets }
+    Guardar 'policies' { K get networkpolicy }
+    exit
+}
+
+if ($Accion -eq 'Datos') {
+    Guardar 'particiones' {
+        K exec deployment/db -- psql -U postgres -d postgres -c "SELECT inhrelid::regclass AS particion FROM pg_inherits WHERE inhparent = 'history'::regclass ORDER BY 1;"
+    }
+    Guardar 'datos-por-particion' {
+        K exec deployment/db -- psql -U postgres -d postgres -c 'SELECT tableoid::regclass AS particion, count(*) FROM history GROUP BY 1 ORDER BY 1;'
+    }
+    Guardar 'pvc' { K get pvc pgdata -o wide }
+    exit
+}
+
+if ($Accion -eq 'Seguridad') {
+    Guardar 'policies' { K get networkpolicy -o wide }
+    Guardar 'serviceaccounts' { K get pods -o 'custom-columns=NOMBRE:.metadata.name,SA_TOKEN:.spec.automountServiceAccountToken' }
+    Guardar 'secretos-solo-nombres' { K get secrets -o 'custom-columns=NOMBRE:.metadata.name,TIPO:.type' }
+    Guardar 'postgres-no-publico' { K get svc db -o wide }
+    Guardar 'permisos-db' {
+        K exec deployment/db -- psql -U postgres -d postgres -c "SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,rolreplication FROM pg_roles WHERE rolname IN ('auth','tickets','notifications') ORDER BY rolname;"
+    }
+    Write-Host 'No se exportaron valores de Secrets ni contrasenas.'
+    exit
+}
+
+if ($Accion -eq 'Red') {
+    $pod = 'netprobe-f5'
+    try {
+        K run $pod --image=busybox:1.36 --restart=Never --labels=app=netprobe --command -- sleep 300
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear el Pod de prueba.' }
+        K wait --for=condition=Ready ('pod/' + $pod) --timeout=120s
+        if ($LASTEXITCODE -ne 0) { throw 'El Pod de prueba no estuvo listo. Revisa eventos o acceso a imagen.' }
+        Write-Host 'Intento de conectar desde Pod no autorizado a PostgreSQL:'
+        K exec $pod -- nc -z -w 3 db 5432
+        $resultado = $LASTEXITCODE
+        $ruta = Join-Path $evidencia ($sello + '_segmentacion.txt')
+        if ($resultado -eq 0) {
+            'NO ACREDITADO: Pod no autorizado alcanzo db:5432; verificar CNI y NetworkPolicy.' | Tee-Object -FilePath $ruta
+        } else {
+            'BLOQUEO OBSERVADO: Pod no autorizado no pudo conectar a db:5432. Comprobar tambien un flujo permitido.' | Tee-Object -FilePath $ruta
+        }
+        Write-Host "Evidencia: $ruta"
+    } finally {
+        K delete pod $pod --ignore-not-found --wait=false
+    }
+    exit
+}
+
+if ($Accion -eq 'HPA') {
+    $ruta = Join-Path $evidencia ($sello + '_hpa_serie.txt')
+    for ($i = 0; $i -lt 24; $i++) {
+        ('MUESTRA ' + $i + ' / ' + (Get-Date -Format o)) | Tee-Object -FilePath $ruta -Append
+        K get hpa tickets | Tee-Object -FilePath $ruta -Append
+        K get deploy tickets | Tee-Object -FilePath $ruta -Append
+        K top pods -l app=tickets 2>&1 | Tee-Object -FilePath $ruta -Append
+        Start-Sleep -Seconds 15
+    }
+    Write-Host "Serie de HPA guardada en $ruta"
+    exit
+}
+
+if ($Accion -eq 'Resiliencia') {
+    if (-not $ConfirmarPrueba) { throw 'Agrega -ConfirmarPrueba para autorizar borrar UN Pod de tickets SOLO en Kind.' }
+    Guardar 'pods-antes-fallo' { K get pods -l app=tickets -o wide }
+    $actual = K get pods -l app=tickets -o json | ConvertFrom-Json
+    if (@($actual.items).Count -lt 2) { throw 'Se requieren al menos dos Pods de tickets antes del ensayo.' }
+    $nombre = $actual.items[0].metadata.name
+    Write-Host "Eliminando solo el Pod Kind: $nombre"
+    K delete pod $nombre --wait=false
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo la eliminacion del Pod.' }
+    K rollout status deployment/tickets --timeout=240s
+    if ($LASTEXITCODE -ne 0) { throw 'El Deployment no se recupero en 240 segundos.' }
+    Guardar 'pods-despues-fallo' { K get pods -l app=tickets -o wide }
+    exit
+}
+
+if ($Accion -eq 'Persistencia') {
+    if (-not $ConfirmarPrueba) { throw 'Agrega -ConfirmarPrueba para autorizar reinicio de PostgreSQL SOLO en Kind.' }
+    PrepararCliente
+    Write-Host 'Se requiere port-forward de Kind en 18081 y dependencias Python.'
+    $salida = @(python tests/integration.py)
+    if ($LASTEXITCODE -ne 0) { throw 'La integracion previa fallo; NO se reiniciara PostgreSQL.' }
+    $folio = [string]$salida[-1]
+    $salida | Out-File (Join-Path $evidencia ($sello + '_integracion-antes.txt')) -Encoding utf8
+    K rollout restart deployment/db
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo reiniciar DB de Kind.' }
+    K rollout status deployment/db --timeout=240s
+    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL Kind no recupero disponibilidad.' }
+    Guardar 'persistencia-despues' { python tests/integration.py $folio }
+    Write-Host "Folio de laboratorio verificado: $folio"
+}
