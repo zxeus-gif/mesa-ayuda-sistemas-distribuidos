@@ -72,3 +72,10 @@ Para datos reales se necesita endurecimiento adicional. Consulta [decisiones y e
 [Reporte de 10 páginas](docs/Reporte.pdf) · [Rúbrica y pendientes](docs/RUBRICA.md) · [Bitácora](bitacora/implementacion.md) · [Captura móvil](docs/evidencias/movil.png)
 
 La prueba directa local registró 11 814 consultas correctas, p95 de 25.93 ms y 100 avisos a tiempo de 100 resoluciones. Para auditar ejecuta python tests/audit.py docs/evidencias/carga.json.gz. Los resultados de Linux nativo no certifican el despliegue de contenedores.
+
+
+## Validación F3, F4, F5 y F7 sin interrumpir la demo pública
+
+Para instalaciones Windows en las que Docker Compose y Cloudflare usan el puerto local **18080**, ejecutar el laboratorio Kind en **18081** y consultar [la guía paso a paso de Windows y evidencias](docs/EJECUCION_F3_F5_F7_WINDOWS.md). Incluye un [script para verificar Pods, seguridad, HPA, particiones y autocuración](scripts/validar-laboratorio.ps1). Los comandos no eliminan los volúmenes de Docker Compose. Crear Kind comparte recursos de Docker Desktop, por lo que hay que comprobar memoria y CPU disponibles.
+
+**Estado de validación:** los manifiestos y procedimientos están preparados en esta rama, pero **no hay resultados nuevos del Kind de la computadora del usuario**. El reporte anterior describe explícitamente sus límites. Solo incorporar capturas/SLI cuando se ejecuten y comprueben. La instalación de Kubernetes local no sustituye por sí sola un despliegue cloud.
