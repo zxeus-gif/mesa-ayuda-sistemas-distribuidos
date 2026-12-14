@@ -3,7 +3,8 @@
 param(
     [ValidateSet('Preflight','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
     [string]$Accion = 'Preflight',
-    [switch]$ConfirmarPrueba
+    [switch]$ConfirmarPrueba,
+    [switch]$PermitirMemoriaLimitada
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -42,7 +43,7 @@ if ($Accion -eq 'Preflight') {
     Exigir docker
     Guardar 'docker' { docker compose ps -a }
     Guardar 'docker-recursos' { docker info --format 'CPU={{.NCPU}} MEMORIA_BYTES={{.MemTotal}}' }
-    Guardar 'api-compose' { curl.exe -i http://127.0.0.1:18080/api/auth/health }
+    Guardar 'api-compose' { curl.exe --silent --show-error -i http://127.0.0.1:18080/api/auth/health }
     if (Get-Command kind -ErrorAction SilentlyContinue) { kind get clusters }
     if (Get-Command kubectl -ErrorAction SilentlyContinue) { kubectl version --client }
     Write-Host 'Preflight terminado. No se modifico el despliegue Compose ni Cloudflare.'
@@ -52,6 +53,14 @@ Exigir kubectl
 Exigir kind
 
 if ($Accion -eq 'Desplegar') {
+    # El laboratorio compartira CPU/RAM con Compose y Cloudflare.
+    # Conservar el servicio actual es mas importante que iniciar Kind con recursos insuficientes.
+    $memoriaBytes = [double](docker info --format '{{.MemTotal}}')
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar la memoria de Docker Desktop.' }
+    if ($memoriaBytes -lt 7GB -and -not $PermitirMemoriaLimitada) {
+        $gb = [math]::Round($memoriaBytes / 1GB, 2)
+        throw "Docker dispone de $gb GiB; se recomienda al menos 7 GiB asignados para Compose + Kind. No se ha modificado el sistema actual. Revisa la RAM fisica o usa -PermitirMemoriaLimitada solo si aceptas el riesgo de saturacion."
+    }
     Exigir py
     if (-not (Test-Path '.env')) { throw 'Falta .env. No se regeneraran las contrasenas.' }
     # infra/kind.py crea su propia base/PVC: no usa los volumenes de Compose.
