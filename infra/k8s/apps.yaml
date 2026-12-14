@@ -312,10 +312,20 @@ metadata:
   name: scrape
   namespace: mesa
 data:
-  prometheus.yml: "global:\n  scrape_interval: 5s\nscrape_configs:\n  - job_name:\
-    \ mesa\n    dns_sd_configs:\n      - names: [auth-metrics.mesa.svc.cluster.local,\
-    \ tickets-metrics.mesa.svc.cluster.local, notifications-metrics.mesa.svc.cluster.local]\n\
-    \        type: A\n        port: 8000\n        refresh_interval: 10s\n"
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+    scrape_configs:
+      - job_name: mesa
+        metrics_path: /metrics
+        dns_sd_configs:
+          - names:
+              - auth-metrics.mesa.svc.cluster.local
+              - tickets-metrics.mesa.svc.cluster.local
+              - notifications-metrics.mesa.svc.cluster.local
+            type: A
+            port: 8000
+            refresh_interval: 10s
 ---
 apiVersion: v1
 kind: Service
