@@ -79,3 +79,21 @@ histogram_quantile(0.95, sum by(le,service) (rate(http_seconds_bucket[2m])))
 ~~~
 
 Las métricas internas incluyen sondas. Filtra route="/cases/{folio}" para ver operaciones del detalle, incluidas escrituras. El SLI de cliente se obtiene del JSON. Si crece la cola sin entregar, revisa los logs de notifications y la conectividad con PostgreSQL. Sin Grafana en este laboratorio.
+
+## Corrida larga del 14 de diciembre de 2026
+
+En SD/proytecto se ejecutó REV=$(git rev-parse HEAD) python tests/load.py con AUTH_URL, TICKETS_URL y NOTIFICATIONS_URL apuntando a 127.0.0.1 en puertos 8101, 8102 y 8103 respectivamente. Linux, Python 3.12, FastAPI, Uvicorn con un proceso por servicio, PostgreSQL 16.2. El generador compartió máquina con los servicios. No hubo aislamiento dedicado de CPU. Registro de inicio UTC previo al calentamiento en el resumen. El identificador 3d7a807 corresponde al historial local de desarrollo, previo a la publicación agrupada en GitHub. La prueba larga precede a los ajustes de replicación y de etiqueta X-Instance. No se extrapola a AWS ni a Kind.
+
+| SLI | Umbral | Obtenido |
+|---|---|---|
+| p95 de aciertos | ≤500 ms | 25.93 ms |
+| 200 y folio esperado | ≥99 % | 11 814 de 11 814 |
+| Avisos en cinco segundos | ≥99 % | 100 de 100, máximo 562.46 ms redondeado hacia arriba |
+
+Los 197 sondeos de bandeja no cuentan como lecturas de ticket. No hubo fallos observados en las consultas, ni cierres rechazados en esta corrida. Los tres objetivos se alcanzaron en la configuración medida. No se caracterizó el punto de saturación. Recalcula desde la raíz:
+
+~~~powershell
+python tests/audit.py docs/evidencias/carga.json.gz
+~~~
+
+[Resumen](evidencias/resumen.txt) · [Datos sin credenciales](evidencias/carga.json.gz)

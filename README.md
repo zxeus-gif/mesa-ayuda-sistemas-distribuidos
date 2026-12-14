@@ -66,3 +66,9 @@ curl.exe --cacert mesa.crt https://localhost:8443/api/tickets/health
 ~~~
 
 Para datos reales se necesita endurecimiento adicional. Consulta [decisiones y exposición](docs/ARQUITECTURA.md). El arranque de Docker y Kind sigue pendiente de comprobación en un host con motor Docker.
+
+## Evidencias y evaluación
+
+[Reporte de 10 páginas](docs/Reporte.pdf) · [Rúbrica y pendientes](docs/RUBRICA.md) · [Bitácora](bitacora/implementacion.md) · [Captura móvil](docs/evidencias/movil.png)
+
+La prueba directa local registró 11 814 consultas correctas, p95 de 25.93 ms y 100 avisos a tiempo de 100 resoluciones. Para auditar ejecuta python tests/audit.py docs/evidencias/carga.json.gz. Los resultados de Linux nativo no certifican el despliegue de contenedores.
