@@ -69,7 +69,7 @@ Abrir http://127.0.0.1:18081 y comprobar el login. La instalación Compose y Clo
 Para pruebas Python en **otra terminal**, desde la raíz:
 
 ~~~powershell
-py -3.12 -m venv .venv
+if (-not (Test-Path .venv)) { py -3.12 -m venv .venv }
 $env:Path = "$PWD\.venv\Scripts;" + $env:Path
 python -m pip install -r requirements.txt
 python -m pip install pyyaml kubernetes-validate
