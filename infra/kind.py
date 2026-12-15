@@ -7,8 +7,8 @@ os.chdir(Path(__file__).resolve().parents[1])
 CLUSTER = os.environ.get("MESA_KIND_CLUSTER", "mesa")
 CONTEXT = "kind-" + CLUSTER
 STAGE = os.environ.get("MESA_KIND_STAGE", "all")
-if STAGE not in ("db", "all"):
-    raise ValueError("MESA_KIND_STAGE debe ser db o all")
+if STAGE not in ("db", "apps", "all"):
+    raise ValueError("MESA_KIND_STAGE debe ser db, apps o all")
 clusters = sp.check_output(["kind", "get", "clusters"], text=True).split()
 # Existing practice clusters must be selected explicitly; never create/replace them.
 if CLUSTER != "mesa" and CLUSTER not in clusters:
@@ -45,6 +45,21 @@ def secret(name, data):
 def ready(name):
     k("rollout", "status", "deploy/" + name, "--timeout=240s")
 
+
+# Second stage: use the existing PostgreSQL and completed migration only.
+# Do NOT recreate Secrets, migrate Job, PVC, deployment/db, or other namespaces.
+if STAGE == "apps":
+    if CLUSTER != "p5":
+        raise RuntimeError("La etapa apps requiere elegir explicitamente el cluster p5.")
+    k("rollout", "status", "deployment/db", "--timeout=60s")
+    k("wait", "--for=condition=complete", "job/migrate", "--timeout=60s")
+    print("Preparando APIs, interfaz y Prometheus SIN reiniciar PostgreSQL.", flush=True)
+    apply("apps")
+    for name in ("auth", "tickets", "notifications", "web", "prometheus"):
+        ready(name)
+    k("get", "deploy,pods,svc,pvc")
+    print("Etapa apps terminada. HPA/Metrics Server se probaran por separado.", flush=True)
+    raise SystemExit(0)
 
 env = dict(s.split("=", 1) for s in Path(".env").read_text().splitlines() if "=" in s)
 assert all(
