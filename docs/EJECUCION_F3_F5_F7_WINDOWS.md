@@ -5,6 +5,32 @@
 **Prohibido:** `docker compose down -v`, `docker volume prune`, `kind delete cluster`, borrar `.env` o compartir credenciales.
 **Advertencia:** Kind consume CPU/RAM de Docker Desktop; si faltan recursos puede degradar el sistema actual. No iniciar el despliegue si Docker no dispone de recursos suficientes.
 
+## Reutilizar Kind `p5` ya existente
+
+En Windows se observó un nodo de `p5` Ready, el Deployment `mi-app` con 2/2 réplicas y un consumo de recursos solicitado por los Pods de aproximadamente 950m de CPU y 290Mi de RAM. **No se ha instalado Mesa en ese clúster todavía.** El clúster de la práctica no debe borrarse ni reemplazarse.
+
+Esta rama admite elegir el clúster `p5`, manteniendo todo el proyecto en su propio namespace `mesa`. El script Python usa la versión disponible a través de `py`, sin exigir Python 3.12 en Windows; las imágenes Docker siguen utilizando Python 3.12.
+
+~~~powershell
+cd $HOME\Documents\mesa-ayuda-sistemas-distribuidos
+git pull --ff-only
+py --version
+kubectl --context kind-p5 get deployments -A
+kubectl --context kind-p5 get ns mesa --ignore-not-found
+~~~
+
+**Precaución de recursos:** Docker Desktop tiene 5.26 GiB asignados. El verificador bloquea por defecto los despliegues que dispongan de menos de 7 GiB. La opción `-PermitirMemoriaLimitada` permite usar el clúster `p5` si el usuario ha comprobado el consumo y acepta el riesgo de que Windows se quede sin memoria. Detener la operación si la aplicación publicada se vuelve lenta; no detener Compose ni Cloudflare como parte de estas pruebas.
+
+Cuando el equipo esté libre para realizar el laboratorio:
+
+~~~powershell
+.\scripts\validar-laboratorio.ps1 -Accion Desplegar -KindCluster p5 -PermitirMemoriaLimitada
+.\scripts\validar-laboratorio.ps1 -Accion Estado -KindCluster p5
+kubectl --context kind-p5 -n mesa port-forward svc/web 18081:8080
+~~~
+
+Los comandos de otras secciones que especifiquen `kind-mesa` solo aplican al clúster nuevo `mesa`: para reutilizar `p5`, sustituir el contexto por `kind-p5` y añadir `-KindCluster p5` a todas las llamadas a `validar-laboratorio.ps1`. La carpeta de pruebas `mesa` tiene su propio PostgreSQL/PVC y no toca `default/mi-app`.
+
 ## 0. Traer esta rama sin perder el puerto 18080
 
 Abrir una **nueva** PowerShell; conservar abiertas Docker Desktop y la consola del túnel:
@@ -33,7 +59,7 @@ Debe informar Docker activo, recursos disponibles, HTTP 200 en `http://127.0.0.1
 ## 2. Instalar herramientas (solo si faltan)
 
 - Instalar `kind` para Windows y `kubectl` siguiendo las páginas oficiales: https://kind.sigs.k8s.io/docs/user/quick-start/ y https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/
-- Confirmar `kind version`, `kubectl version --client`, `py -3.12 --version`. Instalar Python 3.12 si no está presente.
+- Confirmar `kind version`, `kubectl version --client`, `py -3.12 --version`. Para el despliegue, basta con que `py --version` encuentre una versión Python compatible; el runtime de las imágenes Docker está fijado en Python 3.12. Para los tests, instala las dependencias en un entorno virtual de la versión disponible.
 - En Docker Desktop dejar recursos suficientes para Compose + el clúster Kind. Es preferible al menos 4 CPU y unos 8 GB de RAM disponibles para Docker; si no, realizar las pruebas cuando el acceso público no esté en uso.
 
 ## 3. Desplegar F7 en un clúster independiente
