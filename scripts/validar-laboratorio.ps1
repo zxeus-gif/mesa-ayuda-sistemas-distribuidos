@@ -87,7 +87,7 @@ if ($Accion -eq 'PrepararDB') {
     try {
         py infra/kind.py
         if ($LASTEXITCODE -ne 0) { throw 'Fallo la preparacion de PostgreSQL en Kind. Revisar Pods y Job.' }
-        Guardar 'kind-db-etapa' { K get pods,job,svc,pvc -o wide }
+        Guardar 'kind-db-etapa' { K get 'pods,jobs,svc,pvc' -o wide }
     } finally {
         Remove-Item Env:MESA_KIND_STAGE -ErrorAction SilentlyContinue
         Remove-Item Env:MESA_USE_PRELOADED_IMAGES -ErrorAction SilentlyContinue
@@ -140,12 +140,12 @@ if ($Accion -eq 'Desplegar') {
     }
     kubectl --context "kind-$KindCluster" -n kube-system rollout status deployment/metrics-server --timeout=240s
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Metrics Server aun no esta listo. Revisar sus logs.' }
-    Guardar 'despliegue' { K get pods,deploy,svc,pvc,hpa -o wide }
+    Guardar 'despliegue' { K get 'pods,deploy,svc,pvc,hpa' -o wide }
     exit
 }
 
 if ($Accion -eq 'Estado') {
-    Guardar 'recursos' { K get pods,deploy,svc,pvc,hpa -o wide }
+    Guardar 'recursos' { K get 'pods,deploy,svc,pvc,hpa' -o wide }
     Guardar 'hpa' { K describe hpa tickets }
     Guardar 'policies' { K get networkpolicy }
     exit
