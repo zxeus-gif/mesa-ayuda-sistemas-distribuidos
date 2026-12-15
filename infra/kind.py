@@ -4,6 +4,12 @@ from pathlib import Path
 import os, subprocess as sp, json
 
 os.chdir(Path(__file__).resolve().parents[1])
+CLUSTER = os.environ.get("MESA_KIND_CLUSTER", "mesa")
+CONTEXT = "kind-" + CLUSTER
+clusters = sp.check_output(["kind", "get", "clusters"], text=True).split()
+# Existing practice clusters must be selected explicitly; never create/replace them.
+if CLUSTER != "mesa" and CLUSTER not in clusters:
+    raise RuntimeError(f"El cluster existente {CLUSTER!r} no esta disponible. No se creara uno nuevo.")
 
 
 def run(*cmd):
@@ -11,7 +17,7 @@ def run(*cmd):
 
 
 def k(*args):
-    run("kubectl", "--context", "kind-mesa", "-n", "mesa", *args)
+    run("kubectl", "--context", CONTEXT, "-n", "mesa", *args)
 
 
 def apply(name):
@@ -27,7 +33,7 @@ def secret(name, data):
         stringData=data,
     )
     sp.run(
-        ["kubectl", "--context", "kind-mesa", "apply", "--server-side", "-f", "-"],
+        ["kubectl", "--context", CONTEXT, "apply", "--server-side", "-f", "-"],
         input=json.dumps(manifest).encode(),
         check=True,
     )
@@ -42,16 +48,16 @@ assert all(
     env.get(line.split("=")[0])
     for line in Path(".env.example").read_text().splitlines()
 )
-if "mesa" not in sp.check_output(["kind", "get", "clusters"], text=True).split():
-    run("kind", "create", "cluster", "--name", "mesa")
+if CLUSTER not in clusters:
+    run("kind", "create", "cluster", "--name", CLUSTER)
 for image, file in [
     ("mesa-api:local", "Dockerfile"),
     ("mesa-web:local", "infra/web.Dockerfile"),
 ]:
     run("docker", "build", "-t", image, "-f", file, ".")
-    run("kind", "load", "docker-image", image, "--name", "mesa")
+    run("kind", "load", "docker-image", image, "--name", CLUSTER)
 if not sp.check_output(
-    ["kubectl", "--context", "kind-mesa", "get", "ns", "mesa", "--ignore-not-found"]
+    ["kubectl", "--context", CONTEXT, "get", "ns", "mesa", "--ignore-not-found"]
 ):
     k("create", "namespace", "mesa")
 apply("network")
