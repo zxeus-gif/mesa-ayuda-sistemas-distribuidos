@@ -50,12 +50,15 @@ assert all(
 )
 if CLUSTER not in clusters:
     run("kind", "create", "cluster", "--name", CLUSTER)
-for image, file in [
-    ("mesa-api:local", "Dockerfile"),
-    ("mesa-web:local", "infra/web.Dockerfile"),
-]:
-    run("docker", "build", "-t", image, "-f", file, ".")
-    run("kind", "load", "docker-image", image, "--name", CLUSTER)
+if os.environ.get("MESA_USE_PRELOADED_IMAGES") == "1":
+    print("Se reutilizaran las imagenes previamente cargadas en Kind.", flush=True)
+else:
+    for image, file in [
+        ("mesa-api:local", "Dockerfile"),
+        ("mesa-web:local", "infra/web.Dockerfile"),
+    ]:
+        run("docker", "build", "-t", image, "-f", file, ".")
+        run("kind", "load", "docker-image", image, "--name", CLUSTER)
 if not sp.check_output(
     ["kubectl", "--context", CONTEXT, "get", "ns", "mesa", "--ignore-not-found"]
 ):
