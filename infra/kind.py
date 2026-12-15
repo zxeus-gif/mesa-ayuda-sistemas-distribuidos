@@ -6,6 +6,9 @@ import os, subprocess as sp, json
 os.chdir(Path(__file__).resolve().parents[1])
 CLUSTER = os.environ.get("MESA_KIND_CLUSTER", "mesa")
 CONTEXT = "kind-" + CLUSTER
+STAGE = os.environ.get("MESA_KIND_STAGE", "all")
+if STAGE not in ("db", "all"):
+    raise ValueError("MESA_KIND_STAGE debe ser db o all")
 clusters = sp.check_output(["kind", "get", "clusters"], text=True).split()
 # Existing practice clusters must be selected explicitly; never create/replace them.
 if CLUSTER != "mesa" and CLUSTER not in clusters:
@@ -91,6 +94,10 @@ ready("db")
 k("delete", "job", "migrate", "--ignore-not-found")
 apply("migrate")
 k("wait", "--for=condition=complete", "job/migrate", "--timeout=180s")
+if STAGE == "db":
+    print("Etapa DB terminada: PostgreSQL, PVC y Job migrate. APIs no desplegadas.", flush=True)
+    k("get", "pods,job,svc,pvc")
+    raise SystemExit(0)
 apply("apps")
 for name in ["auth", "tickets", "notifications", "web", "prometheus"]:
     k("rollout", "restart", "deployment/" + name)
