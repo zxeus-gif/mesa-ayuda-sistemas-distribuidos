@@ -36,6 +36,22 @@ Esta etapa aplica las NetworkPolicies, crea los Kubernetes Secrets desde el arch
 
 Resultado esperado que debe verificarse: `deployment/db` listo, `pod/db-...` en estado Running, `job/migrate` Complete y `pvc/pgdata` Bound; Compose debe seguir respondiendo 200 en 18080. La etapa puede consumir memoria adicional del mismo Docker Desktop: detener nuevos despliegues y diagnosticar si el equipo se degrada. Captura `F7_08_postgresql_kind.png`.
 
+### Segunda etapa: APIs, Caddy y Prometheus (base ya preparada)
+
+**No repetir `PrepararDB` ni el comando completo `Desplegar` después de haber confirmado que `deployment/db` y `job/migrate` funcionan.** Esta etapa verifica ambos recursos sin modificarlos y despliega las APIs más Caddy/Prometheus.
+
+~~~powershell
+cd $HOME\Documents\mesa-ayuda-sistemas-distribuidos
+git pull --ff-only
+.\scripts\validar-laboratorio.ps1 -Accion PrepararApps -KindCluster p5
+kubectl --context kind-p5 -n mesa get 'pods,deploy,svc,pvc' -o wide
+curl.exe --silent --show-error http://127.0.0.1:18080/api/auth/health
+~~~
+
+Se esperan deployments `auth` 1/1, `tickets` 2/2, `notifications` 1/1, `web` 1/1 y `prometheus` 1/1. Los Pods `db` y `migrate` permanecen. No se aplica HPA ni Metrics Server en esta etapa. Si Prometheus necesita descargar su imagen puede tardar o mostrar ImagePullBackOff; comprobar eventos antes de reintentar. Mantener libre el puerto 18081 para el futuro `port-forward`. Este laboratorio comparte memoria con el servicio público, por lo que se debe parar ante inestabilidad; no modificar ni reiniciar Docker Desktop para aumentar memoria mientras Cloudflare está activo.
+
+**Evidencia:** `F7_09_microservicios_kind.png`, con Pods, Deployments y la salud del sistema original. No considerar el despliegue verificado hasta tener READY y los servicios probados a través del port-forward.
+
 Cuando el equipo esté libre para realizar el laboratorio:
 
 ~~~powershell
