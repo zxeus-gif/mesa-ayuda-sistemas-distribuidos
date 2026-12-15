@@ -73,6 +73,17 @@ if ($Accion -eq 'Desplegar') {
     if ($KindCluster -eq 'p5') {
         $clusters = @(& kind get clusters)
         if ($clusters -notcontains 'p5') { throw 'No existe p5. No crearemos otro cluster automaticamente.' }
+        $imagenes = (& docker exec p5-control-plane crictl images 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron comprobar las imagenes cargadas en p5.' }
+        foreach ($nombre in @('mesa-api','mesa-web')) {
+            if ($imagenes -notmatch [regex]::Escape($nombre)) {
+                throw "Falta imagen $nombre en p5. Detenido antes del despliegue."
+            }
+        }
+        # Los servicios ya estan cargados: evita compilar y consumir memoria adicional.
+        $env:MESA_USE_PRELOADED_IMAGES = '1'
+    } else {
+        Remove-Item Env:MESA_USE_PRELOADED_IMAGES -ErrorAction SilentlyContinue
     }
     $env:MESA_KIND_CLUSTER = $KindCluster
     py infra/kind.py
