@@ -65,7 +65,7 @@ docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./mesa.crt
 curl.exe --cacert mesa.crt https://localhost:8443/api/tickets/health
 ~~~
 
-Para datos reales se necesita endurecimiento adicional. Consulta [decisiones y exposición](docs/ARQUITECTURA.md). El arranque de Docker y Kind sigue pendiente de comprobación en un host con motor Docker.
+Para datos reales se necesita endurecimiento adicional. Consulta [decisiones y exposición](docs/ARQUITECTURA.md). La edición final distingue los resultados informados en Windows del ensayo Linux reproducible.
 
 ## Evidencias y evaluación
 
@@ -78,4 +78,32 @@ La prueba directa local registró 11 814 consultas correctas, p95 de 25.93 ms y 
 
 Para instalaciones Windows en las que Docker Compose y Cloudflare usan el puerto local **18080**, ejecutar el laboratorio Kind en **18081** y consultar [la guía paso a paso de Windows y evidencias](docs/EJECUCION_F3_F5_F7_WINDOWS.md). Incluye un [script para verificar Pods, seguridad, HPA, particiones y autocuración](scripts/validar-laboratorio.ps1). Los comandos no eliminan los volúmenes de Docker Compose. Crear Kind comparte recursos de Docker Desktop, por lo que hay que comprobar memoria y CPU disponibles.
 
-**Estado de validación:** los manifiestos y procedimientos están preparados en esta rama, pero **no hay resultados nuevos del Kind de la computadora del usuario**. El reporte anterior describe explícitamente sus límites. Solo incorporar capturas/SLI cuando se ejecuten y comprueben. La instalación de Kubernetes local no sustituye por sí sola un despliegue cloud.
+**Actualización documental del 15 de diciembre de 2026.** El operador comunicó el despliegue en p5. Las pruebas de Linux y los datos informados en Windows se distinguen en el índice. Los documentos previos conservan el estado de su fecha.
+
+## Entrega final
+
+[Reporte PDF](docs/Reporte_Final.pdf) · [Editable](docs/Reporte_Final.md) · [Fuentes y evidencias](docs/EVIDENCIAS_REPORTE.md) · [Bitácoras](bitacora/)
+
+### Verificación de la instalación existente en p5
+
+Para una instalación activa, omite los pasos de creación, reinicio y migración. En PowerShell consulta primero el contexto y los recursos. Los puertos 18080 y 18081 pertenecen al laboratorio descrito. El archivo Compose del repositorio declara 8080 como valor local predeterminado.
+
+~~~powershell
+kind get clusters
+kubectl --context kind-p5 -n mesa get deploy,pods,svc,pvc,jobs
+curl.exe -fsS http://localhost:18080/api/auth/health
+~~~
+
+Solo si no está abierto el reenvío y el puerto está libre, ejecuta en otra terminal:
+
+~~~powershell
+kubectl --context kind-p5 -n mesa port-forward svc/web 18081:8080
+~~~
+
+~~~powershell
+foreach ($s in 'auth','tickets','notifications') {
+  curl.exe -fsS "http://localhost:18081/api/$s/health"
+}
+~~~
+
+Para reproducir desde cero en un clúster p5 de ensayo existente sin la aplicación, sigue [el procedimiento por etapas](docs/EJECUCION_F3_F5_F7_WINDOWS.md). Primero usa Preflight, después PrepararDB con -KindCluster p5 y, una vez listos db y migrate, PrepararApps con -KindCluster p5. Evita repetir la preparación de base o superponer el despliegue completo. La entrada de Cloudflare se mantiene independiente.
