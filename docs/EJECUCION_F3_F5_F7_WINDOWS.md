@@ -21,6 +21,21 @@ kubectl --context kind-p5 get ns mesa --ignore-not-found
 
 **Precaución de recursos:** Docker Desktop tiene 5.26 GiB asignados. El verificador bloquea por defecto los despliegues que dispongan de menos de 7 GiB. La opción `-PermitirMemoriaLimitada` permite usar el clúster `p5` si el usuario ha comprobado el consumo y acepta el riesgo de que Windows se quede sin memoria. Detener la operación si la aplicación publicada se vuelve lenta; no detener Compose ni Cloudflare como parte de estas pruebas.
 
+### Primera etapa con RAM limitada: solo PostgreSQL y migración
+
+Con las imágenes `mesa-api:local` y `mesa-web:local` ya cargadas en `p5` y el namespace `mesa` creado, se preparó una opción menos exigente que desplegar todo a la vez:
+
+~~~powershell
+git pull --ff-only
+.\scripts\validar-laboratorio.ps1 -Accion PrepararDB -KindCluster p5
+kubectl --context kind-p5 -n mesa get pods,job,svc,pvc
+curl.exe --silent --show-error -i http://127.0.0.1:18080/api/auth/health
+~~~
+
+Esta etapa aplica las NetworkPolicies, crea los Kubernetes Secrets desde el archivo `.env` **sin mostrar sus valores**, inicializa PostgreSQL con un PVC separado y ejecuta el Job de migración. No inicia auth, tickets, notifications, web ni Prometheus en Kubernetes. Tampoco modifica la base de datos de Compose ni toca `default/mi-app`. Se detiene si Docker reporta menos de 5 GiB asignados o si `deployment/db` ya existe en `mesa`, para evitar reiniciarlo accidentalmente.
+
+Resultado esperado que debe verificarse: `deployment/db` listo, `pod/db-...` en estado Running, `job/migrate` Complete y `pvc/pgdata` Bound; Compose debe seguir respondiendo 200 en 18080. La etapa puede consumir memoria adicional del mismo Docker Desktop: detener nuevos despliegues y diagnosticar si el equipo se degrada. Captura `F7_08_postgresql_kind.png`.
+
 Cuando el equipo esté libre para realizar el laboratorio:
 
 ~~~powershell
