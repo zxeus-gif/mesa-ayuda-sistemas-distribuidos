@@ -1,7 +1,7 @@
 # Laboratorio F3/F4/F5/F7 - Windows PowerShell 5.1+
 # Aislamiento: opera solamente el contexto kind-mesa y NO detiene Docker Compose.
 param(
-    [ValidateSet('Preflight','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
+    [ValidateSet('Preflight','PrepararDB','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
     [string]$Accion = 'Preflight',
     [switch]$ConfirmarPrueba,
     [switch]$PermitirMemoriaLimitada,
@@ -53,6 +53,48 @@ if ($Accion -eq 'Preflight') {
 }
 Exigir kubectl
 Exigir kind
+
+
+if ($Accion -eq 'PrepararDB') {
+    # Etapa de menor consumo: PostgreSQL + PVC + migracion en p5/mesa.
+    # No modifica la instalacion Compose ni el namespace default.
+    if ($KindCluster -ne 'p5') {
+        throw 'PrepararDB solo esta habilitado sobre el cluster existente p5.'
+    }
+    Exigir py
+    if (-not (Test-Path '.env')) { throw 'No existe .env local. No se generaran secretos nuevos.' }
+    $existentes = @(& kind get clusters)
+    if ($existentes -notcontains 'p5') { throw 'El cluster p5 no existe.' }
+    $imagenListado = (& docker exec p5-control-plane crictl images 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar imagenes en p5.' }
+    if ($imagenListado -notmatch 'mesa-api') { throw 'La imagen mesa-api no esta cargada en p5.' }
+    if ($imagenListado -notmatch 'mesa-web') { throw 'La imagen mesa-web no esta cargada en p5.' }
+    $deployDb = & kubectl --context kind-p5 -n mesa get deployment db --ignore-not-found -o name
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar el namespace mesa.' }
+    if ($deployDb) {
+        throw 'Ya existe deployment/db en mesa. Inspeccionar antes de ejecutar nuevamente.'
+    }
+    $bytes = [double](& docker info --format '{{.MemTotal}}')
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar memoria de Docker.' }
+    Write-Host ("Memoria total Docker: {0:N2} GiB" -f ($bytes / 1GB))
+    if ($bytes -lt 5GB) {
+        throw 'Docker dispone de menos de 5 GiB. No se desplegara PostgreSQL.'
+    }
+    Write-Host 'Preparando solo BD en p5/mesa, sin iniciar auth/tickets/web/Prometheus.'
+    $env:MESA_KIND_CLUSTER = 'p5'
+    $env:MESA_USE_PRELOADED_IMAGES = '1'
+    $env:MESA_KIND_STAGE = 'db'
+    try {
+        py infra/kind.py
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo la preparacion de PostgreSQL en Kind. Revisar Pods y Job.' }
+        Guardar 'kind-db-etapa' { K get pods,job,svc,pvc -o wide }
+    } finally {
+        Remove-Item Env:MESA_KIND_STAGE -ErrorAction SilentlyContinue
+        Remove-Item Env:MESA_USE_PRELOADED_IMAGES -ErrorAction SilentlyContinue
+        Remove-Item Env:MESA_KIND_CLUSTER -ErrorAction SilentlyContinue
+    }
+    exit
+}
 
 if ($Accion -eq 'Desplegar') {
     # El laboratorio compartira CPU/RAM con Compose y Cloudflare.
