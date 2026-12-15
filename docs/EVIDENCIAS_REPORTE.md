@@ -12,7 +12,25 @@ Revisión documental del 15 de diciembre de 2026. Base 5b0a720ef99bcfa5d3c1a7c37
 | F6 | [Captura de Chromium](evidencias/reporte-final/movil.png) y [prueba](../tests/web.py) | Figura 4. Folio ES-7EE092427D83, Linux, 390 × 1103 píxeles. Copia binaria del original movil.png, sin retoques. |
 | F7 | [Guía](EJECUCION_F3_F5_F7_WINDOWS.md), [script](../scripts/validar-laboratorio.ps1) y [manifiestos](../infra/k8s/) | Procedimiento y configuración de p5. El operador comunicó seis Deployments, nueve Services, PVC, Job y salud. Las métricas de cuatro destinos corresponden a Compose. |
 
-Las figuras 1 y 5 son diagramas técnicos del diseño, no capturas. La única captura de la rama es la vista móvil. Las imágenes WebP de la sesión no pudieron inspeccionarse. Se excluyeron del PDF y de los anexos para evitar publicar contenido confidencial o atribuir una imagen a un entorno incorrecto. El [reporte previo](Reporte.pdf) y la [bitácora original](../bitacora/implementacion.md) permanecen disponibles.
+Las figuras 1 y 8 son diagramas técnicos. Las figuras 5 a 7 presentan detalles de las capturas 04, 05 y 10. El [reporte previo](Reporte.pdf) y la [bitácora original](../bitacora/implementacion.md) permanecen disponibles.
+
+## Evidencias de acceso remoto · 14 de diciembre de 2026
+
+Las once capturas originales corresponden a la interfaz web a través de Cloudflare Tunnel. La sesión de coordinación y la de erick_02 muestran casos distintos. Las imágenes documentan la operación de la aplicación, sin establecer por sí mismas la topología de red ni las métricas de Kind.
+
+| Captura | Qué demuestra |
+|---|---|
+| [01-supervision-inicial.webp](evidencias/reporte-final/01-supervision-inicial.webp) | Supervisión inicial con dos tickets abiertos y sin asignar. |
+| [02-caso-abierto.webp](evidencias/reporte-final/02-caso-abierto.webp) | PC sin internet, folio ES-298046A4D458 de ana, Laboratorio 4. |
+| [03-asignacion-redes.webp](evidencias/reporte-final/03-asignacion-redes.webp) | Coordinación asignó el caso a redes a las 18:55:54. |
+| [04-atencion-soporte.webp](evidencias/reporte-final/04-atencion-soporte.webp) | Reasignación a soporte a las 18:56:05 y toma del caso a las 18:56:27. |
+| [05-solucion.webp](evidencias/reporte-final/05-solucion.webp) | Soporte resolvió ES-298046A4D458 a las 18:56:47. La solución registrada fue «se reinició la PC». |
+| [06-inicio-sesion.webp](evidencias/reporte-final/06-inicio-sesion.webp) | Inicio de sesión mediante el dominio de Cloudflare Tunnel. |
+| [07-registro.webp](evidencias/reporte-final/07-registro.webp) | Formulario de registro para solicitantes. |
+| [08-panel-solicitante.webp](evidencias/reporte-final/08-panel-solicitante.webp) | Panel de erick_02 sin tickets en la consulta inicial. |
+| [09-formulario-lab02.webp](evidencias/reporte-final/09-formulario-lab02.webp) | Captura de la solicitud de material para LAB02. |
+| [10-folio-lab02.webp](evidencias/reporte-final/10-folio-lab02.webp) | Material LAB02, folio ES-A1790874A1EA de erick_02, abierto y sin asignar. |
+| [11-supervision-final.webp](evidencias/reporte-final/11-supervision-final.webp) | Supervisión final con tres tickets, dos pendientes y uno resuelto. |
 
 ## Comprobación independiente
 

@@ -18,3 +18,7 @@ Ejecutar solo en el entorno correspondiente.
 ~~~powershell
 curl.exe -fsS http://localhost:18080/api/tickets/openapi.json
 ~~~
+
+## Prueba funcional del 14 de diciembre de 2026
+
+Las [once capturas originales](../docs/EVIDENCIAS_REPORTE.md) muestran el acceso por Cloudflare. El folio ES-298046A4D458 pasó de redes a soporte y quedó resuelto. El folio ES-A1790874A1EA de Material LAB02 permaneció abierto. El panel final muestra ambos casos y un tercer ticket pendiente. Las capturas no incluyen la lectura de la bandeja de avisos.

@@ -30,7 +30,7 @@ Los objetivos específicos fueron limitar el acceso según la responsabilidad de
 
 ### Alcance de la evidencia
 
-El ensayo Linux registró 11 814 consultas correctas y 100 avisos dentro del plazo. Los resultados de Windows, Docker Compose y Kind provienen de la relación de pruebas del responsable. Se identifican como observaciones comunicadas cuando el repositorio solo contiene el procedimiento. La captura móvil pertenece al ensayo Linux.
+El ensayo Linux registró 11 814 consultas correctas y 100 avisos dentro del plazo. Las capturas de acceso remoto documentan dos folios distintos. Las cifras de infraestructura de Compose y Kind proceden del informe del operador. La captura móvil pertenece al ensayo Linux.
 
 
 
@@ -232,6 +232,27 @@ La captura y la línea de Chromium de laboratorio.txt comparten el mismo identif
 
 ---
 
+## F6   /   Acceso remoto por Cloudflare · Dos solicitudes, dos resultados
+
+El 14 de diciembre de 2026, el panel pasó de dos casos pendientes a tres casos en total, dos pendientes y uno resuelto. El historial permite seguir cada solicitud por su folio.
+
+![Reasignación a soporte a las 18:56:05 y toma del caso a las 18:56:27.](evidencias/reporte-final/04-atencion-soporte.webp)
+
+*Figura 5. Reasignación a soporte a las 18:56:05 y toma del caso a las 18:56:27.*
+
+![Soporte resolvió ES-298046A4D458 a las 18:56:47. La solución registrada fue «se reinició la PC».](evidencias/reporte-final/05-solucion.webp)
+
+*Figura 6. Soporte resolvió ES-298046A4D458 a las 18:56:47. La solución registrada fue «se reinició la PC».*
+
+![Material LAB02, folio ES-A1790874A1EA de erick_02, abierto y sin asignar.](evidencias/reporte-final/10-folio-lab02.webp)
+
+*Figura 7. Material LAB02, folio ES-A1790874A1EA de erick_02, abierto y sin asignar.*
+
+[Consultar las once capturas](EVIDENCIAS_REPORTE.md).
+
+
+---
+
 ## F7   /   Microservicios · Kubernetes en el clúster p5
 
 El responsable informó que la instalación de Kind se ejecutó en el namespace mesa del clúster p5, separada de la aplicación expuesta mediante Cloudflare. La rama incorpora el procedimiento por etapas. Los valores siguientes corresponden al registro comunicado de la sesión de Windows.
@@ -299,7 +320,7 @@ flowchart TD
   Outbox --> Consumidor --> Aviso
 ~~~
 
-*Figura 5. Dos transacciones independientes conservan el compromiso de entrega.*
+*Figura 8. Dos transacciones independientes conservan el compromiso de entrega.*
 
 El consumidor selecciona lotes de hasta 50 eventos mediante FOR UPDATE SKIP LOCKED. Así omite filas reservadas por otro trabajador. El marcado de entrega y la inserción en notices se confirman juntos. Si la operación falla se revierten ambas escrituras y el consumidor vuelve a intentarlo.
 
@@ -340,7 +361,7 @@ Los tres objetivos de F2 se alcanzaron en la corrida nativa. La división de vei
 
 ### Declaración de uso de inteligencia artificial
 
-ChatGPT y Codex apoyaron el desarrollo, la automatización de pruebas, la redacción y la generación del PDF. Para esta edición se recalcularon los indicadores de Linux desde las muestras y se cotejaron las afirmaciones con el código. Los datos comunicados de Windows no se presentaron como capturas inspeccionadas.
+ChatGPT y Codex apoyaron el desarrollo, la automatización de pruebas, la redacción y la generación del PDF. Para esta edición se recalcularon los indicadores de Linux desde las muestras y se cotejaron las afirmaciones con el código. Se revisaron once capturas de la interfaz. Las mediciones de infraestructura de Windows conservan su atribución al operador.
 
 
 
@@ -372,6 +393,7 @@ Los commits de la cuenta conectada incluyen trabajo asistido por Codex. El histo
 [5] PostgreSQL 16. Table Partitioning y Log-Shipping Standby Servers. Kubernetes. Deployments, Persistent Volumes y Horizontal Pod Autoscaling. Prometheus. Histograms and summaries.
 
 El índice EVIDENCIAS_REPORTE.md identifica archivos, comandos consultables y vínculos técnicos para reproducir la revisión.
+
 
 ### Fuentes consultables
 
