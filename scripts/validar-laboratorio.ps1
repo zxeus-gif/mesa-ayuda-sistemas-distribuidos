@@ -1,7 +1,7 @@
 # Laboratorio F3/F4/F5/F7 - Windows PowerShell 5.1+
 # Aislamiento: opera solamente el contexto kind-mesa y NO detiene Docker Compose.
 param(
-    [ValidateSet('Preflight','PrepararDB','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
+    [ValidateSet('Preflight','PrepararDB','PrepararApps','Desplegar','Estado','Datos','Seguridad','Red','HPA','Resiliencia','Persistencia')]
     [string]$Accion = 'Preflight',
     [switch]$ConfirmarPrueba,
     [switch]$PermitirMemoriaLimitada,
@@ -92,6 +92,52 @@ if ($Accion -eq 'PrepararDB') {
         Remove-Item Env:MESA_KIND_STAGE -ErrorAction SilentlyContinue
         Remove-Item Env:MESA_USE_PRELOADED_IMAGES -ErrorAction SilentlyContinue
         Remove-Item Env:MESA_KIND_CLUSTER -ErrorAction SilentlyContinue
+    }
+    exit
+}
+
+
+if ($Accion -eq 'PrepararApps') {
+    # Solo desplegar las APIs, Caddy y Prometheus en el namespace mesa de Kind p5.
+    # Preserva los Secrets, PVC, DB y Job ya comprobados. Nunca toca Compose.
+    if ($KindCluster -ne 'p5') { throw 'PrepararApps solo funciona sobre el cluster p5.' }
+    Exigir py
+    $actual = @(& kind get clusters)
+    if ($actual -notcontains 'p5') { throw 'Falta el cluster p5.' }
+    $bytes = [double](& docker info --format '{{.MemTotal}}')
+    if ($LASTEXITCODE -ne 0) { throw 'No fue posible consultar memoria de Docker.' }
+    Write-Host ("RAM asignada a Docker: {0:N2} GiB" -f ($bytes / 1GB))
+    if ($bytes -lt 5GB) { throw 'Menos de 5 GiB asignados. No se iniciaran las APIs.' }
+
+    $db = & kubectl --context kind-p5 -n mesa get deployment db -o json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $db.status.readyReplicas -lt 1) {
+        throw 'PostgreSQL no esta listo. No se iniciaran las APIs.'
+    }
+    $job = & kubectl --context kind-p5 -n mesa get job migrate -o json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $job.status.succeeded -lt 1) {
+        throw 'Migracion no terminada. No se iniciaran las APIs.'
+    }
+    $imagenListado = (& docker exec p5-control-plane crictl images 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0 -or $imagenListado -notmatch 'mesa-api' -or $imagenListado -notmatch 'mesa-web') {
+        throw 'Las imagenes mesa-api y mesa-web no estan cargadas.'
+    }
+    $health = & curl.exe --silent --show-error --fail http://127.0.0.1:18080/api/auth/health
+    if ($LASTEXITCODE -ne 0) { throw 'La instalacion original no responde; detener el despliegue.' }
+    Write-Host "Compose sigue respondiendo: $health"
+    $existe = & kubectl --context kind-p5 -n mesa get deployment auth --ignore-not-found -o name
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo revisar el namespace mesa.' }
+    if ($existe) { throw 'La API auth ya esta desplegada. Revisar estado antes de repetir.' }
+    $env:MESA_KIND_CLUSTER = 'p5'
+    $env:MESA_KIND_STAGE = 'apps'
+    $env:MESA_USE_PRELOADED_IMAGES = '1'
+    try {
+        py infra/kind.py
+        if ($LASTEXITCODE -ne 0) { throw 'La etapa Apps fallo; revisar kubectl get pods y eventos. No repetir PrepararDB.' }
+        Guardar 'kind-apps-etapa' { K get 'pods,deploy,svc,pvc' -o wide }
+    } finally {
+        Remove-Item Env:MESA_KIND_CLUSTER -ErrorAction SilentlyContinue
+        Remove-Item Env:MESA_KIND_STAGE -ErrorAction SilentlyContinue
+        Remove-Item Env:MESA_USE_PRELOADED_IMAGES -ErrorAction SilentlyContinue
     }
     exit
 }
